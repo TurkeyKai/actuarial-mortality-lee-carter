@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "actuarial-mortality-lee-carter"
+version = "0.1.0"
+description = "Zero-dependency Lee-Carter stochastic mortality & longevity risk forecaster: pure-Python SVD calibration, random-walk-with-drift k_t simulation, cohort life expectancy e_65, annuity longevity capital & warm SVG fan charts."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Kai Teng (TurkeyKai)"}]
+dependencies = []
+
+[project.scripts]
+lee-carter = "lee_carter.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
