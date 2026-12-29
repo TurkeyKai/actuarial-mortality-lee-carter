@@ -60,6 +60,17 @@ class TestLeeCarter(unittest.TestCase):
             self.assertIn("<svg", html)
             self.assertIn("Lee-Carter", html)
 
+    def test_forecast_reproducibility_and_longer_horizon_widens_uncertainty(self) -> None:
+        ages, years, mat = build_sample_mortality_surface(seed=42)
+        fit = fit_lee_carter(ages, years, mat)
+        fc_a = forecast_longevity(fit, horizon_years=10, n_sims=200, seed=99)
+        fc_b = forecast_longevity(fit, horizon_years=10, n_sims=200, seed=99)
+        fc_long = forecast_longevity(fit, horizon_years=30, n_sims=200, seed=99)
+        self.assertAlmostEqual(fc_a.e65_projected_median, fc_b.e65_projected_median, places=8)
+        spread_10 = fc_a.kt_p95[-1] - fc_a.kt_p05[-1]
+        spread_30 = fc_long.kt_p95[-1] - fc_long.kt_p05[-1]
+        self.assertGreater(spread_30, spread_10)
+
 
 if __name__ == "__main__":
     unittest.main()
