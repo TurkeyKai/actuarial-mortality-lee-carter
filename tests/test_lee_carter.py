@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from lee_carter import (
+    build_longevity_prompt,
     build_sample_mortality_surface,
     fit_lee_carter,
     forecast_longevity,
+    generate_longevity_memo,
     render_mortality_report_html,
 )
+from lee_carter.cli import main as cli_main
 
 
 class TestLeeCarter(unittest.TestCase):
@@ -70,6 +76,42 @@ class TestLeeCarter(unittest.TestCase):
         spread_10 = fc_a.kt_p95[-1] - fc_a.kt_p05[-1]
         spread_30 = fc_long.kt_p95[-1] - fc_long.kt_p05[-1]
         self.assertGreater(spread_30, spread_10)
+
+    def test_lm_studio_longevity_memo_live_mock(self) -> None:
+        ages, years, mat = build_sample_mortality_surface(seed=42)
+        fit = fit_lee_carter(ages, years, mat)
+        fc = forecast_longevity(fit, horizon_years=20, n_sims=200, seed=42)
+        prompt = build_longevity_prompt(fit, fc)
+        self.assertIn("SVD Explained Variance", prompt)
+        fake_resp = MagicMock()
+        fake_resp.read.return_value = json.dumps(
+            {
+                "model": "qwen2.5-7b-instruct",
+                "choices": [{"message": {"content": "- Hedge retired-in-payment longevity tail via longevity swap."}}],
+            }
+        ).encode("utf-8")
+        fake_resp.__enter__.return_value = fake_resp
+        with patch("urllib.request.urlopen", return_value=fake_resp):
+            memo = generate_longevity_memo(fit, fc, model="qwen2.5-7b-instruct")
+        self.assertEqual(memo.source, "lm_studio")
+        self.assertEqual(memo.model, "qwen2.5-7b-instruct")
+        self.assertIn("longevity swap", memo.memo_markdown)
+
+    def test_lm_studio_longevity_memo_offline_fallback(self) -> None:
+        ages, years, mat = build_sample_mortality_surface(seed=42)
+        fit = fit_lee_carter(ages, years, mat)
+        fc = forecast_longevity(fit, horizon_years=20, n_sims=200, seed=42)
+        with patch("urllib.request.urlopen", side_effect=OSError("connection refused")):
+            memo = generate_longevity_memo(fit, fc)
+        self.assertEqual(memo.source, "offline_fallback")
+        self.assertIn("Reserve Tail Impact", memo.memo_markdown)
+
+    def test_cli_with_lm_studio_flag_fallback(self) -> None:
+        buf = io.StringIO()
+        with patch("urllib.request.urlopen", side_effect=OSError("offline")), patch("sys.stdout", buf):
+            rc = cli_main(["--horizon", "15", "--sims", "100", "--lm-studio"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Longevity Risk Memo [offline_fallback", buf.getvalue())
 
 
 if __name__ == "__main__":
