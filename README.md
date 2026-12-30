@@ -43,23 +43,33 @@ Life insurers and pension funds face **Longevity Risk (长寿风险)**: if medic
 # Fit 30-year mortality surface, run 500-path 25Y longevity simulation & export warm SVG fan chart
 PYTHONPATH=src python3 -m lee_carter --horizon 25 --sims 500 --rate 0.04 --report docs/sample_mortality_report.html
 
-# Verify all 6 unit tests (SVD constraints, drift sign, fan ordering, longevity shock)
+# Generate FSA Longevity & Annuity Reserve Risk Memo via local LM Studio (offline fallback if stopped)
+PYTHONPATH=src python3 -m lee_carter --horizon 25 --sims 500 --lm-studio --lm-studio-url http://localhost:1234/v1
+
+# Verify all 10 unit tests (SVD constraints, drift sign, fan ordering, longevity shock, LM Studio)
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
 ```python
-from lee_carter import build_sample_mortality_surface, fit_lee_carter, forecast_longevity
+from lee_carter import build_sample_mortality_surface, fit_lee_carter, forecast_longevity, generate_longevity_memo
 
 ages, years, mat = build_sample_mortality_surface(seed=42)
 fit = fit_lee_carter(ages, years, mat)
 fc = forecast_longevity(fit, horizon_years=25, n_sims=500, interest_rate=0.04)
 print(f"SVD Explained Variance: {fit.explained_variance_pct:.2f}% | e65: {fc.e65_base} -> {fc.e65_projected_median} yrs")
 print(f"95th Pct Annuity Longevity Capital Shock: +{fc.longevity_capital_pct:.2f}%")
+print(generate_longevity_memo(fit, fc).memo_markdown)
 ```
 
 ---
 
-## 4. Project Structure & Common Pitfalls | 目录结构与新手避坑
+## 4. Local LM Studio Longevity Copilot | 本地 LM Studio 长寿风险备忘录
+- Pass `--lm-studio` to query your local **LM Studio** server (`http://localhost:1234/v1`) via stdlib `urllib.request` with zero external SDKs and automatic deterministic offline fallback.
+
+---
+
+## 5. Project Structure & Common Pitfalls | 目录结构与新手避坑
 - `src/lee_carter/engine.py`: Pure-Python rank-1 SVD power iteration, Lee-Carter calibration, single-age interpolation, $e_{65}$ & $\ddot{a}_{65}$ pricer, Monte Carlo fan simulator.
+- `src/lee_carter/lm_studio.py`: Zero-dependency LM Studio Longevity & Annuity Reserve Risk Memo Copilot.
 - `src/lee_carter/report.py`: Warm editorial HTML & inline SVG stochastic fan chart (`docs/sample_mortality_report.html`).
 - **Pitfall (Sign Flip in SVD)**: SVD singular vectors are only unique up to a simultaneous sign flip $(-u, -v)$. Always enforce $\sum b_x = +1$ so declining mortality reliably maps to declining $\kappa_t$ ($\mu < 0$).
